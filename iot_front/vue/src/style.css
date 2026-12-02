@@ -252,6 +252,9 @@ main {
 .c4 {
   grid-template-columns: repeat(4, 1fr);
 }
+.c3 {
+  grid-template-columns: repeat(3, 1fr);
+}
 .c2 {
   grid-template-columns: 1fr 1fr;
 }
@@ -315,9 +318,13 @@ main {
   background: var(--mu);
   opacity: 0.55;
 }
-.bars i:last-child {
+.bars i.now {
   background: var(--ac);
   opacity: 1;
+}
+.bars i.empty {
+  height: 2px;
+  opacity: 0.35;
 }
 table {
   width: 100%;
@@ -501,6 +508,7 @@ input[type='color'] {
     display: none;
   }
   .c4,
+  .c3,
   .c2 {
     grid-template-columns: 1fr 1fr;
   }
@@ -510,6 +518,7 @@ input[type='color'] {
 }
 @media (max-width: 520px) {
   .c4,
+  .c3,
   .c2 {
     grid-template-columns: 1fr;
   }
@@ -568,4 +577,21 @@ input[type='range'] {
   top: 0;
   background: var(--pn);
   z-index: 1;
+}
+.air-table {
+  margin-top: 16px;
+}
+.sensors {
+  table-layout: fixed;
+}
+.sensors col:nth-child(1) {
+  width: 34%;
+}
+.sensors col:nth-child(2),
+.sensors col:nth-child(3),
+.sensors col:nth-child(4) {
+  width: 16%;
+}
+.sensors td {
+  overflow-wrap: anywhere;
 }

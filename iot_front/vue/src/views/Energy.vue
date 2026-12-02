@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import Tile from '../components/Tile.vue'
 import { dailyHeatKey, devices } from '../devices'
-import { age, calendarDay, dateInput, dayMonth, number } from '../format'
+import { calendarDay, dateInput, dayMonth, number } from '../format'
 import { api } from '../services/api'
 import { matchingValue, panel } from '../stores/panel'
 import type { HeatReading } from '../types'
@@ -14,6 +14,16 @@ const meter = computed(() => panel.devices[devices.heat])
 const today = computed(() => readings.value.find(row => row.day === dateInput())?.energy_used_kwh ?? matchingValue(meter.value, dailyHeatKey))
 const yesterday = computed(() => readings.value.find(row => row.day === calendarDay(dateInput(), -1))?.energy_used_kwh)
 const maximum = computed(() => Math.max(1, ...readings.value.map(row => row.energy_used_kwh)))
+const minimumDays = 7
+const slots = computed(() => {
+  if (!readings.value.length) return []
+  const byDay = new Map(readings.value.map(row => [dateInput(row.day), row.energy_used_kwh]))
+  const last = dateInput()
+  const first = [...byDay.keys(), calendarDay(last, 1 - minimumDays)].sort()[0]
+  const days: { day: string; value?: number }[] = []
+  for (let day = first; day <= last; day = calendarDay(day, 1)) days.push({ day, value: byDay.get(day) })
+  return days
+})
 
 onMounted(async () => {
   try {
@@ -27,10 +37,9 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="g c4">
+  <div class="g c3">
     <Tile label="Dziś" :value="number(today)" unit="kWh" />
     <Tile label="Wczoraj" :value="number(yesterday)" unit="kWh" />
-    <Tile label="Bateria modułu" :value="number(meter?.battery, 0)" unit="%" :detail="'ostatni odczyt: ' + age(meter?._t)" />
     <Tile label="Odczyty" :value="readings.length" detail="ostatnie 30 dni" />
   </div>
   <div class="p">
@@ -38,9 +47,15 @@ onMounted(async () => {
     <p v-if="loading || !readings.length" class="field-status">{{ loading ? 'ładowanie…' : failed ? 'Błąd pobierania danych' : 'brak danych z ciepłomierza' }}</p>
     <template v-else>
       <div class="bars">
-        <i v-for="row in readings" :key="row.day" :style="{ height: row.energy_used_kwh / maximum * 100 + '%' }" :title="dayMonth(row.day) + ': ' + number(row.energy_used_kwh) + ' kWh'"></i>
+        <i
+          v-for="slot in slots"
+          :key="slot.day"
+          :class="{ empty: slot.value == null, now: slot.day === dateInput() }"
+          :style="slot.value == null ? undefined : { height: slot.value / maximum * 100 + '%' }"
+          :title="dayMonth(slot.day) + ': ' + (slot.value == null ? 'brak danych' : number(slot.value) + ' kWh')"
+        ></i>
       </div>
-      <div class="ax"><span>{{ dayMonth(readings[0].day) }}</span><span>{{ dayMonth(readings[readings.length - 1].day) }}</span></div>
+      <div class="ax"><span>{{ dayMonth(slots[0].day) }}</span><span>{{ dayMonth(slots[slots.length - 1].day) }}</span></div>
     </template>
   </div>
 </template>

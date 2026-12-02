@@ -15,7 +15,6 @@ const rows = computed(() => (isMock ? inventory.value : liveDevices()).map(devic
   return {
     ...device,
     online: live?._on ?? device.is_online,
-    battery: live?.battery ?? device.battery_pct,
     quality: live?.linkquality ?? device.link_quality,
     lastSeen: live?._t ? age(live._t) : device.last_seen ? dateTime(device.last_seen) : '—',
     summary: Object.entries(payload(live))
@@ -56,15 +55,15 @@ onMounted(async () => {
     <p v-if="loading || error" class="field-status">{{ loading ? 'ładowanie…' : 'Błąd pobierania urządzeń' }}</p>
     <div v-else class="tw">
       <table>
-        <thead><tr><th>Urządzenie</th><th>Typ</th><th>Model</th><th>Status</th><th>Bat.</th><th>LQI</th><th>Odczyt</th><th>Dane</th></tr></thead>
+        <thead><tr><th>Urządzenie</th><th>Typ</th><th>Model</th><th>Status</th><th>LQI</th><th>Odczyt</th><th>Dane</th></tr></thead>
         <tbody>
           <tr v-for="row in rows" :key="row.friendly_name">
             <td><span class="d" :class="row.online ? 'ok' : 'e'"></span><button class="device-name text-button" @click="selected = row.friendly_name">{{ row.friendly_name }}</button></td>
             <td>{{ row.type }}</td><td>{{ row.model }}</td><td>{{ row.online == null ? 'nieznany' : row.online ? 'online' : 'offline' }}</td>
-            <td>{{ row.battery == null ? '—' : row.battery + ' %' }}</td><td>{{ row.quality ?? '—' }}</td>
+            <td>{{ row.quality ?? '—' }}</td>
             <td>{{ row.lastSeen }}</td><td class="mono">{{ row.summary }}</td>
           </tr>
-          <tr v-if="!rows.length"><td colspan="8" class="field-status">brak urządzeń</td></tr>
+          <tr v-if="!rows.length"><td colspan="7" class="field-status">brak urządzeń</td></tr>
         </tbody>
       </table>
     </div>
