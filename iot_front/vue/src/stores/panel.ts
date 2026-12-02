@@ -1,24 +1,12 @@
 import { reactive, ref } from 'vue'
-import { devices, uidKey } from '../devices'
-import { createSimulator, isMock } from '../services/mock'
+import { createMockSocket, isMock } from '../services/mock'
 import { SocketError, type AuthState, type ControlAction, type DataResponse, type Envelope, type Request, type Snapshot } from '../services/protocol'
 import { connectSocket } from '../services/socket'
-import type { Colors, DeviceState, LiveMessage, Payload, Role } from '../types'
-
-const colors: Colors = { ok: '#5aa86b', no: '#d4573f', exp: '#e0a526', wait: '#4f8fd1' }
-try {
-  const saved = JSON.parse(localStorage.getItem('col') || '{}')
-  for (const key of Object.keys(colors) as (keyof Colors)[]) {
-    if (typeof saved?.[key] === 'string' && /^#[0-9a-f]{6}$/i.test(saved[key])) colors[key] = saved[key]
-  }
-} catch {
-  // Settings may be unavailable in private browsing.
-}
+import type { DeviceState, Payload, Role } from '../types'
 
 export const panel = reactive({
   devices: Object.create(null) as Record<string, DeviceState | undefined>,
   uid: null as string | null,
-  session: null as { username: string; role: Role } | null,
   snapshot: null as Snapshot | null,
   access: 'checking' as 'checking' | 'locked' | 'unlocked',
   expiresAt: null as string | null,
@@ -27,11 +15,9 @@ export const panel = reactive({
   connectionError: '',
   online: false,
   eventsVersion: 0,
-  colors,
 })
 export const notice = ref('')
 let noticeTimer = 0
-let eventTimer = 0
 let lastEventRefresh = 0
 let accessGeneration = 0
 let authRevision = 0
@@ -46,46 +32,17 @@ export function notify(message: string) {
   noticeTimer = window.setTimeout(() => { notice.value = '' }, 1800)
 }
 
-function receive(message: LiveMessage) {
-  if ('type' in message) {
-    if (message.type === 'auth') {
-      const level = Math.max(1, Math.min(3, Math.trunc(message.level) || 1)) as Role
-      panel.session = { username: message.username, role: level }
-    } else {
-      window.clearTimeout(eventTimer)
-      eventTimer = window.setTimeout(() => { panel.eventsVersion++ }, 600)
-    }
-    return
-  }
-
-  const name = message.topic.replace(/^zigbee2mqtt\//, '')
-  const payload = message.payload
-  if (name.endsWith('/availability')) {
-    const device = name.slice(0, -'/availability'.length)
-    const state = payload && typeof payload === 'object' && 'state' in payload ? payload.state : payload
-    panel.devices[device] = { ...panel.devices[device], _on: state === 'online' }
-  } else if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-    panel.devices[name] = { ...panel.devices[name], ...payload, _t: Date.now(), _on: true }
-    if (name === devices.rfid) {
-      const uid = matchingValue(payload as Payload, uidKey)
-      if (uid) panel.uid = String(uid)
-    }
-  }
-}
-
 export function matchingValue(state: Payload | undefined, pattern: RegExp) {
   const entry = Object.entries(state ?? {}).find(([key]) => !key.startsWith('_') && pattern.test(key))
   return entry?.[1]
 }
 
-export const simulator = isMock ? createSimulator(receive) : undefined
-const send = isMock ? undefined : connectSocket(receiveLive, connectionChanged)
-if (simulator) panel.online = true
+const mockSocket = isMock ? createMockSocket(receiveLive, connectionChanged) : undefined
+const send = mockSocket ? mockSocket.request : connectSocket(receiveLive, connectionChanged)
+mockSocket?.start()
 
 export function canView(role: number, demoOnly = false) {
-  return isMock
-    ? role <= (panel.session?.role ?? 0)
-    : !demoOnly && panel.access === 'unlocked' && panel.snapshot !== null && role <= (panel.level ?? 0)
+  return !demoOnly && panel.access === 'unlocked' && panel.snapshot !== null && role <= (panel.level ?? 0)
 }
 
 function clearAccess(state: 'checking' | 'locked') {
@@ -112,7 +69,6 @@ function connectionChanged(online: boolean) {
 }
 
 async function loadAccess() {
-  if (!send) return
   const revision = authRevision
   try {
     const response = await send<AuthState>({ action: 'GET_AUTH_STATE' }, 'AUTH_STATE')
@@ -161,7 +117,7 @@ function updateAccess(message: AuthState) {
 }
 
 function subscribe() {
-  if (!send || panel.access !== 'unlocked' || subscribed || subscription) return
+  if (panel.access !== 'unlocked' || subscribed || subscription) return
   const connection = connectionGeneration
   const generation = accessGeneration
   subscription = send({ action: 'SUBSCRIBE' }, 'SUBSCRIBED')
@@ -228,7 +184,7 @@ function handleAccessError(error: unknown) {
 }
 
 export async function requestLive<T extends Envelope>(body: Request, ...expected: string[]): Promise<T> {
-  if (!send || panel.access !== 'unlocked') throw new SocketError('AUTH_REQUIRED')
+  if (panel.access !== 'unlocked') throw new SocketError('AUTH_REQUIRED')
   const generation = accessGeneration
   try {
     const response = await send<T>(body, ...expected)
@@ -262,31 +218,11 @@ export function errorMessage(error: unknown) {
     : 'Nie udało się wykonać operacji'
 }
 
-export function command(device: string, payload: Payload) {
-  simulator?.command({ type: 'cmd', device, payload })
-}
-
 export async function control(action: ControlAction) {
   return requestLive(action, 'COMMAND_QUEUED', 'CONTROL_APPLIED')
 }
 
-export function setColor(key: keyof Colors, value: string) {
-  panel.colors[key] = value
-  try {
-    localStorage.setItem('col', JSON.stringify(panel.colors))
-  } catch {
-    // The simulator can still receive the settings.
-  }
-  command(devices.rfid, { colors: { ...panel.colors } })
-  notify('Zapisano ustawienia koloru')
-}
-
 export async function logout() {
-  if (isMock) {
-    panel.session = null
-    panel.uid = null
-    return
-  }
   const generation = accessGeneration
   try {
     await requestLive({ action: 'LOCK' }, 'SYSTEM_LOCKED')

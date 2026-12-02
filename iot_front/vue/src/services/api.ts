@@ -2,7 +2,6 @@ import { devices } from '../devices'
 import { calendarDay, dateInput, warsawMidnight } from '../format'
 import { panel, requestLive } from '../stores/panel'
 import type { AccessRow, Device, EventRow, HeatReading, HistoryPoint } from '../types'
-import { isMock, mockApi } from './mock'
 import { SocketError, type DataResponse, type Id } from './protocol'
 
 function deviceId(name: string) {
@@ -35,7 +34,6 @@ interface ServerEvent {
 
 export const api = {
   async history(params: URLSearchParams) {
-    if (isMock) return { data: await mockApi.history(params), truncated: false }
     const query = {
       entity_id: entityId(params.get('device') ?? '', params.get('key') ?? ''),
       from: params.get('from') ?? undefined,
@@ -53,14 +51,12 @@ export const api = {
     }
   },
   async heat(from: string, to = dateInput()): Promise<HeatReading[]> {
-    if (isMock) return (await mockApi.heat(from)).filter(row => row.day <= to)
     const response = await requestLive<DataResponse<HeatReading[]>>({
       action: 'GET_DAILY_HEAT', device_id: deviceId(devices.heat), ...dateRange(from, to),
     }, 'DAILY_HEAT')
     return response.data
   },
   async events(limit: number) {
-    if (isMock) return { data: await mockApi.events(limit), truncated: false }
     const response = await requestLive<DataResponse<ServerEvent[]>>({ action: 'GET_EVENTS', limit }, 'EVENTS')
     const snapshot = panel.snapshot
     const data: EventRow[] = response.data.map(event => {
@@ -78,7 +74,6 @@ export const api = {
     return { data, truncated: response.truncated }
   },
   async access(username: string, from: string, to: string) {
-    if (isMock) return { data: await mockApi.access(username, from, to), truncated: false }
     return requestLive<DataResponse<AccessRow[]>>({
       action: 'GET_ACCESS_LOG', username: username || undefined, ...dateRange(from, to), limit: 1000,
     }, 'ACCESS_LOG')

@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { age, dateTime, number } from '../format'
 import { liveDevices } from '../services/api'
-import { isMock, mockApi } from '../services/mock'
 import { panel } from '../stores/panel'
-import type { Device, DeviceState } from '../types'
+import type { DeviceState } from '../types'
 
-const inventory = ref<Device[]>([])
 const selected = ref('')
-const loading = ref(true)
-const error = ref(false)
-const rows = computed(() => (isMock ? inventory.value : liveDevices()).map(device => {
+const rows = computed(() => liveDevices().map(device => {
   const live = panel.devices[device.friendly_name]
   return {
     ...device,
@@ -37,23 +33,12 @@ const entityDetails = computed(() => {
 function payload(device?: DeviceState) {
   return Object.fromEntries(Object.entries(device ?? {}).filter(([key]) => !key.startsWith('_')))
 }
-
-onMounted(async () => {
-  try {
-    if (isMock) inventory.value = await mockApi.devices()
-  } catch {
-    error.value = true
-  } finally {
-    loading.value = false
-  }
-})
 </script>
 
 <template>
   <div class="p">
-    <div class="lb"><span>Urządzenia Zigbee</span><span v-if="!loading && !error">{{ rows.length }} urządzeń</span></div>
-    <p v-if="loading || error" class="field-status">{{ loading ? 'ładowanie…' : 'Błąd pobierania urządzeń' }}</p>
-    <div v-else class="tw">
+    <div class="lb"><span>Urządzenia Zigbee</span><span>{{ rows.length }} urządzeń</span></div>
+    <div class="tw">
       <table>
         <thead><tr><th>Urządzenie</th><th>Typ</th><th>Model</th><th>Status</th><th>LQI</th><th>Odczyt</th><th>Dane</th></tr></thead>
         <tbody>

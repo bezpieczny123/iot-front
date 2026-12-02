@@ -5,7 +5,7 @@ import { api } from '../services/api'
 import { errorMessage, notify, panel } from '../stores/panel'
 
 const type = ref<'access' | 'heat'>('access')
-const username = ref(panel.session?.username ?? panel.snapshot?.access.username ?? '')
+const username = ref(panel.snapshot?.access.username ?? '')
 const from = ref(dateInput(hoursAgo(720)))
 const to = ref(dateInput())
 const report = ref<{ headers: string[]; rows: string[][] }>()
